@@ -104,6 +104,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /partnerPayments/{paymentId} {
+      allow read: if isFinance();
+      allow write: if false;
+    }
+
     match /tasks/{taskId} {
       allow read: if isFinance()
         || (isStaff() && resource.data.assignedToId == request.auth.token.employeeId);

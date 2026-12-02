@@ -56,6 +56,7 @@ export const en = {
     revenue: "Revenue",
     payroll: "Payroll",
     accounts: "Cash and Bank",
+    partners: "Partner Payments",
     operations: "Operations",
     projects: "Projects",
     clients: "Clients",
@@ -122,8 +123,12 @@ export const en = {
     available: "Available balance",
     labor: "Allocated labor",
     payroll: "Payroll paid",
+    totalBalance: "Total balance",
+    partners: "Paid to partners",
+    partnersByName: "Paid to partners by name",
+    partnersEmpty: "No partner payments in this period.",
     activity: "Recent activity",
-    positionHint: "Revenue, expenses, pending items, payroll, and labor follow the selected period. Project profit is the current total, not a period slice.",
+    positionHint: "Revenue, expenses, pending items, payroll, partner payments, and labor follow the selected period. Total balance and project profit are current totals, not a period slice. Payroll paid includes every paid expense in the Salary category.",
     chart: "Revenue and expenses",
     breakdown: "Expense breakdown",
     recent: "Recent movements",
@@ -145,6 +150,7 @@ export const en = {
     revenue: "Revenue is money actually received, not an invoice or a contract value.",
     payroll:
       "Paying payroll creates one linked expense, so the salary is counted once in company costs.",
+    partners: "Money paid out to partners. It leaves an account but is not counted as an expense.",
     accounts:
       "Cash and bank balances change only when a payment is completed. An internal transfer is neither revenue nor an expense.",
     projects:
@@ -393,6 +399,8 @@ export const en = {
     pay: "Mark paid",
     paidHint: "Paying creates one salary expense. It is not added again as a project cost.",
     lineTitle: "Line title",
+    removeLine: "Remove line",
+    lineHint: "Lines with an amount of 0 are removed when you save.",
   },
   accounts: {
     add: "Add account",
@@ -402,6 +410,15 @@ export const en = {
     transferHint: "A transfer moves money between accounts. It is not revenue or an expense.",
     transactions: "Transactions",
     last4Hint: "Only the last four digits are stored.",
+  },
+  partners: {
+    add: "Pay partner",
+    empty: "No partner payments yet.",
+    hint: "A partner payment is money taken out by a partner. It reduces the chosen account balance but is not a company expense, so it does not change company profit.",
+    partner: "Partner",
+    total: "Total paid to partners",
+    cancel: "Cancel payment",
+    cancelConfirm: "Cancel this partner payment? The amount will be returned to its account.",
   },
   reports: {
     title: "Reports and reconciliation",

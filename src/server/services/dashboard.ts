@@ -30,7 +30,8 @@ export interface DashboardData {
   kind: "staff" | "finance";
   range: { from: string; to: string };
   tasks: DashboardTask[];
-  figures: { revenue: number; expenses: number; profit: number; outstanding: number; pending: number; projected: number; labor: number; payroll: number } | null;
+  figures: { revenue: number; expenses: number; profit: number; outstanding: number; pending: number; projected: number; labor: number; payroll: number; balance: number; partners: number } | null;
+  partners: Array<{ name: string; amount: number }>;
   cash: { cash: number; bank: number; available: number } | null;
   chart: Array<{ month: string; revenue: number; expenses: number }>;
   breakdown: Array<{ key: "salary" | "project" | "operational" | "other"; amount: number }>;
@@ -59,6 +60,7 @@ export async function loadDashboard(
       range,
       tasks,
       figures: null,
+      partners: [],
       cash: null,
       chart: [],
       breakdown: [],
@@ -74,7 +76,7 @@ export async function loadDashboard(
   }
 
   const db = database();
-  const [expenseDocs, revenueDocs, projectDocs, payrollDocs, accountDocs, transactionDocs, categoryDocs, laborDocs, employeeDocs, activitySnap] = await Promise.all([
+  const [expenseDocs, revenueDocs, projectDocs, payrollDocs, accountDocs, transactionDocs, categoryDocs, laborDocs, employeeDocs, activitySnap, partnerDocs] = await Promise.all([
     collectDocuments(db.collection(collections.expenses).orderBy("updatedAt", "desc"), row),
     collectDocuments(db.collection(collections.revenue).orderBy("date", "desc"), row),
     collectDocuments(db.collection(collections.projects).orderBy("updatedAt", "desc"), row),
@@ -85,6 +87,7 @@ export async function loadDashboard(
     collectDocuments(db.collection(collections.laborAllocations), row),
     collectDocuments(db.collection(collections.employees), row),
     db.collection(collections.activityLogs).orderBy("createdAt", "desc").limit(12).get(),
+    collectDocuments(db.collection(collections.partnerPayments), row),
   ]);
 
   const systemKey = new Map(categoryDocs.docs.map((doc) => [doc.id, asNullable(doc.data().systemKey)]));
@@ -121,6 +124,18 @@ export async function loadDashboard(
     const key = doc.sourceType === "payroll" ? "salary" : bucketFor(systemKey.get(asText(doc.categoryId)) ?? null);
     buckets[key] = roundMoney(buckets[key] + asNumber(doc.amount));
   }
+  // Payroll paid: every paid expense in the Salary category (or created by payroll),
+  // plus any paid payroll row whose salary expense is missing, so nothing is counted twice.
+  const salaryExpenses = paid.filter((doc) => doc.sourceType === "payroll" || systemKey.get(asText(doc.categoryId)) === "salary" || asText(doc.categoryId) === "salary");
+  const expenseIds = new Set(expenseDocs.map((doc) => doc.id));
+  const unlinkedPayroll = payrollDocs.filter((doc) => doc.status === "paid" && inRange(doc.paymentDate) && !expenseIds.has(asText(doc.expenseId)));
+  const payrollPaid = roundMoney(sum(salaryExpenses.map((doc) => asNumber(doc.amount))) + sum(unlinkedPayroll.map((doc) => asNumber(doc.totalPayable))));
+  const partnerPaid = partnerDocs.filter((doc) => doc.status !== "cancelled" && inRange(doc.date));
+  const partnerGroups = new Map<string, number>();
+  for (const doc of partnerPaid) {
+    const name = asText(doc.partnerName) || "—";
+    partnerGroups.set(name, roundMoney((partnerGroups.get(name) ?? 0) + asNumber(doc.amount)));
+  }
   const today = qatarToday();
   const soon = addIsoDays(today, 14);
   const openProjects = projectDocs.filter((doc) => doc.status !== "cancelled");
@@ -154,8 +169,11 @@ export async function loadDashboard(
       pending: roundMoney(sum(expenseDocs.filter((doc) => (doc.status === "pending" || doc.status === "overdue") && inRange(doc.dueDate)).map((doc) => asNumber(doc.amount)))),
       projected: roundMoney(sum(openProjects.map((doc) => asNumber(doc.netProfit)))),
       labor: roundMoney(sum(laborByEmployee.map((item) => item.cost))),
-      payroll: roundMoney(sum(payrollDocs.filter((doc) => doc.status === "paid" && inRange(doc.paymentDate)).map((doc) => asNumber(doc.totalPayable)))),
+      payroll: payrollPaid,
+      balance: roundMoney(cashBalance + bankBalance),
+      partners: roundMoney(sum(partnerPaid.map((doc) => asNumber(doc.amount)))),
     },
+    partners: [...partnerGroups.entries()].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount),
     cash: { cash: cashBalance, bank: bankBalance, available: roundMoney(cashBalance + bankBalance) },
     chart,
     breakdown: (Object.keys(buckets) as Array<keyof typeof buckets>).map((key) => ({ key, amount: buckets[key] })),

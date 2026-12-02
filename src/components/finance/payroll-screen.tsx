@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Trash2 } from "lucide-react";
 import { generatePayrollAction, payPayrollAction, updatePayrollAction } from "@/server/actions/finance";
 import { useI18n } from "@/components/providers/locale-provider";
 import { Button } from "@/components/ui/button";
@@ -160,9 +161,21 @@ function PayrollEditor({ payroll, onClose }: { payroll: Payroll; onClose: () => 
     setter((lines) => [...lines, { id: crypto.randomUUID(), title: "", amount: 0, notes: "" }]);
   }
 
+  // Lines left at 0 are dropped, and a line with an amount but no title gets the section name.
+  function clean(lines: LineAmount[], fallback: string) {
+    return lines
+      .filter((line) => Number.isFinite(line.amount) && line.amount > 0)
+      .map((line) => ({ ...line, title: line.title.trim() || fallback }));
+  }
+
   async function save() {
     setPending(true);
-    const result = await updatePayrollAction(payroll.id, { bonuses, deductions, adjustments, notes });
+    const result = await updatePayrollAction(payroll.id, {
+      bonuses: clean(bonuses, t("fields.bonuses")),
+      deductions: clean(deductions, t("fields.deductions")),
+      adjustments: clean(adjustments, t("fields.adjustments")),
+      notes,
+    });
     setPending(false);
     await finish(result, onClose);
   }
@@ -173,6 +186,7 @@ function PayrollEditor({ payroll, onClose }: { payroll: Payroll; onClose: () => 
       <LineEditor label={t("fields.bonuses")} lines={bonuses} onChange={setBonuses} onAdd={() => add(setBonuses)} />
       <LineEditor label={t("fields.deductions")} lines={deductions} onChange={setDeductions} onAdd={() => add(setDeductions)} />
       <LineEditor label={t("fields.adjustments")} lines={adjustments} onChange={setAdjustments} onAdd={() => add(setAdjustments)} />
+      <p className="text-xs text-muted-foreground">{t("payroll.lineHint")}</p>
       <Field label={t("fields.notes")}><textarea className="min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm" value={notes} onChange={(event) => setNotes(event.target.value)} /></Field>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div className="flex justify-end gap-2">
@@ -189,9 +203,12 @@ function LineEditor({ label, lines, onChange, onAdd }: { label: string; lines: L
     <div className="space-y-2">
       <div className="flex items-center justify-between"><span className="text-sm font-medium">{label}</span><Button type="button" size="sm" variant="outline" onClick={onAdd}>{t("common.add")}</Button></div>
       {lines.map((line) => (
-        <div key={line.id} className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-[minmax(0,1fr)_8rem]">
-          <Input value={line.title} placeholder={t("payroll.lineTitle")} onChange={(event) => onChange(lines.map((item) => item.id === line.id ? { ...item, title: event.target.value } : item))} />
+        <div key={line.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 min-[420px]:grid-cols-[minmax(0,1fr)_8rem_auto]">
+          <Input className="col-span-2 min-[420px]:col-span-1" value={line.title} placeholder={t("payroll.lineTitle")} onChange={(event) => onChange(lines.map((item) => item.id === line.id ? { ...item, title: event.target.value } : item))} />
           <Input className="numeric" type="number" min="0" step="0.01" value={line.amount} onChange={(event) => onChange(lines.map((item) => item.id === line.id ? { ...item, amount: Number(event.target.value) } : item))} />
+          <Button type="button" variant="outline" size="icon" aria-label={t("payroll.removeLine")} title={t("payroll.removeLine")} onClick={() => onChange(lines.filter((item) => item.id !== line.id))}>
+            <Trash2 className="size-4" />
+          </Button>
         </div>
       ))}
     </div>

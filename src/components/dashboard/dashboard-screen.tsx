@@ -56,16 +56,31 @@ export function DashboardScreen({ data, period }: { data: DashboardData; period:
       {data.kind === "finance" && data.figures ? (
         <>
           <p className="text-sm leading-6 text-muted-foreground">{t("dashboard.positionHint")}</p>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <Stat label={t("dashboard.totalBalance")} amount={data.figures.balance} tone="emphasis" href="/finance/accounts" />
             <Stat label={t("dashboard.revenue")} amount={data.figures.revenue} />
             <Stat label={t("dashboard.expenses")} amount={data.figures.expenses} />
             <Stat label={t("dashboard.profit")} amount={data.figures.profit} tone="emphasis" />
+            <Stat label={t("dashboard.partners")} amount={data.figures.partners} href="/finance/partners" />
             <Stat label={t("dashboard.outstanding")} amount={data.figures.outstanding} />
             <Stat label={t("dashboard.pending")} amount={data.figures.pending} />
             <Stat label={t("dashboard.projected")} amount={data.figures.projected} />
             <Stat label={t("dashboard.labor")} amount={data.figures.labor} />
-            <Stat label={t("dashboard.payroll")} amount={data.figures.payroll} />
+            <Stat label={t("dashboard.payroll")} amount={data.figures.payroll} href="/finance/payroll" />
           </div>
+          {data.partners.length > 0 ? (
+            <Panel className={panelClass}>
+              <h2 className="mb-3 font-medium">{t("dashboard.partnersByName")}</h2>
+              <ul className="space-y-2 text-sm">
+                {data.partners.map((item) => (
+                  <li key={item.name} className="flex items-start justify-between gap-3">
+                    <Link className="min-w-0 break-words text-primary" href="/finance/partners">{item.name}</Link>
+                    <span className="shrink-0"><Money amount={item.amount} /></span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
           <div className="grid min-w-0 gap-4 xl:grid-cols-[1.4fr_0.8fr]">
             <Panel className={cn(panelClass, "min-w-0 overflow-hidden")}>
               <h2 className="mb-3 font-medium">{t("dashboard.chart")}</h2>
@@ -139,9 +154,9 @@ export function DashboardScreen({ data, period }: { data: DashboardData; period:
   );
 }
 
-function Stat({ label, amount, tone = "default" }: { label: string; amount: number; tone?: "default" | "emphasis" }) {
+function Stat({ label, amount, tone = "default", href }: { label: string; amount: number; tone?: "default" | "emphasis"; href?: string }) {
   const emphasis = tone === "emphasis";
-  return (
+  const card = (
     <section
       className={cn(
         "rounded-xl p-4 ring-1 md:p-5",
@@ -154,6 +169,7 @@ function Stat({ label, amount, tone = "default" }: { label: string; amount: numb
       <p className="mt-2 break-words text-lg font-semibold leading-tight sm:text-xl"><Money amount={amount} /></p>
     </section>
   );
+  return href ? <Link href={href} className="block rounded-xl transition-opacity hover:opacity-90">{card}</Link> : card;
 }
 
 function RecordList({ title, rows }: { title: string; rows: Array<{ id: string; title: string; date: string; amount?: number; status?: string; href?: string }> }) {

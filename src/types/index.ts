@@ -54,7 +54,8 @@ export type FinancialSourceType =
   | "expense"
   | "payroll"
   | "transfer"
-  | "adjustment";
+  | "adjustment"
+  | "partner";
 
 export type PayrollStatus = "draft" | "pending" | "paid" | "cancelled";
 
@@ -348,6 +349,20 @@ export interface AccountTransaction extends AuditFields {
   cheque: ChequeDetails | null;
   status: "posted" | "reversed";
   reversalOf: string | null;
+}
+
+export interface PartnerPayment extends AuditFields {
+  id: string;
+  code: string;
+  partnerName: string;
+  amount: number;
+  date: string;
+  paymentMethod: PaymentMethod;
+  accountId: string | null;
+  accountTransactionId: string | null;
+  notes: string;
+  /** A partner payment is a withdrawal, not a company expense. */
+  status: "paid" | "cancelled";
 }
 
 export type ActivityModule =
