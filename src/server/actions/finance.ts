@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { authorized } from "@/server/actions/guard";
 import {
+  cancelPartnerPayment,
   cancelRevenue,
   deleteRevenue,
   expensesForExport,
@@ -13,6 +14,7 @@ import {
   revenueForExport,
   saveAccount,
   saveExpense,
+  savePartnerPayment,
   saveRevenue,
   deleteSchedule,
   saveSchedule,
@@ -93,6 +95,15 @@ const transferSchema = z.object({
   amount: money.positive(),
   date,
   notes: text(500),
+});
+
+const partnerPaymentSchema = z.object({
+  partnerName: required(120),
+  amount: money.positive(),
+  date,
+  paymentMethod: method,
+  accountId: optionalId,
+  notes: text(1000),
 });
 
 const line = z.object({
@@ -225,4 +236,19 @@ export async function exportExpensesAction(status?: string) {
 
 export async function exportRevenueAction() {
   return authorized("finance.view", () => revenueForExport());
+}
+
+export async function savePartnerPaymentAction(input: unknown) {
+  const data = partnerPaymentSchema.safeParse(input);
+  if (!data.success) return { ok: false, error: "invalid" } as const;
+  return authorized("finance.view", (user) => savePartnerPayment(user, {
+    ...data.data,
+    paymentMethod: data.data.paymentMethod as PaymentMethod,
+    accountId: data.data.accountId,
+  }));
+}
+
+export async function cancelPartnerPaymentAction(id: string) {
+  if (!id.trim()) return { ok: false, error: "invalid" } as const;
+  return authorized("finance.view", (user) => cancelPartnerPayment(user, id).then(() => null));
 }

@@ -17,6 +17,7 @@ export const collections = {
   articleCategories: "articleCategories",
   accounts: "accounts",
   accountTransactions: "accountTransactions",
+  partnerPayments: "partnerPayments",
   settings: "settings",
   notifications: "notifications",
   activityLogs: "activityLogs",

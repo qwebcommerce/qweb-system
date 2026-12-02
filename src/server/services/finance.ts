@@ -14,6 +14,7 @@ import type {
   ChequeDetails,
   Expense,
   ExpenseStatus,
+  PartnerPayment,
   PaymentMethod,
   Payroll,
   PayrollStatus,
@@ -29,6 +30,7 @@ const revenue = () => database().collection(collections.revenue);
 const payroll = () => database().collection(collections.payroll);
 const accounts = () => database().collection(collections.accounts);
 const accountTxns = () => database().collection(collections.accountTransactions);
+const partnerPayments = () => database().collection(collections.partnerPayments);
 const employees = () => database().collection(collections.employees);
 
 function mapExpense(id: string, data: DocumentData): Expense {
@@ -179,7 +181,7 @@ function commitProjectDeltas(
 function syncAccount(
   tx: Transaction,
   user: SessionUser,
-  sourceType: "revenue" | "expense",
+  sourceType: "revenue" | "expense" | "partner",
   sourceId: string,
   description: string,
   date: string,
@@ -712,6 +714,85 @@ export async function transferFunds(user: SessionUser, input: { fromAccountId: s
       recordId: group,
       description: "Transferred money between accounts. This is not revenue or an expense.",
       newValues: { amount: input.amount, from: input.fromAccountId, to: input.toAccountId },
+    }));
+  });
+}
+
+function mapPartnerPayment(id: string, data: DocumentData): PartnerPayment {
+  return {
+    id,
+    code: asText(data.code),
+    partnerName: asText(data.partnerName),
+    amount: asNumber(data.amount),
+    date: asText(data.date),
+    paymentMethod: (asText(data.paymentMethod) || "bank_transfer") as PaymentMethod,
+    accountId: asNullable(data.accountId),
+    accountTransactionId: asNullable(data.accountTransactionId),
+    notes: asText(data.notes),
+    status: data.status === "cancelled" ? "cancelled" : "paid",
+    createdAt: asIso(data.createdAt),
+    updatedAt: asIso(data.updatedAt),
+    createdBy: asText(data.createdBy),
+  };
+}
+
+export async function listPartnerPayments() {
+  await live();
+  const snapshot = await partnerPayments().orderBy("date", "desc").limit(200).get();
+  return snapshot.docs.map((doc) => mapPartnerPayment(doc.id, doc.data()));
+}
+
+/** Money paid out to a partner. It leaves the chosen account but is not a company expense. */
+export async function savePartnerPayment(user: SessionUser, input: { partnerName: string; amount: number; date: string; paymentMethod: PaymentMethod; accountId: string | null; notes: string }) {
+  await live();
+  const ref = partnerPayments().doc();
+  await database().runTransaction(async (tx) => {
+    const accountSnaps = await readRefs(tx, collections.accounts, [input.accountId]);
+    if (input.accountId && !accountSnaps.has(input.accountId)) throw new RecordError("invalid");
+    const allocated = await allocateCode(tx, "partnerPayments", "PRT");
+    tx.set(allocated.ref, { value: allocated.value });
+    const accountTransactionId = syncAccount(tx, user, "partner", ref.id, `Partner payment ${input.partnerName}`, input.date, input.paymentMethod, null, null, { accountId: input.accountId, amount: input.amount, active: true, direction: "out" }, accountSnaps);
+    tx.set(ref, {
+      ...input,
+      code: allocated.code,
+      accountTransactionId,
+      status: "paid",
+      createdAt: stamp(),
+      updatedAt: stamp(),
+      createdBy: user.uid,
+    });
+    tx.set(database().collection(collections.activityLogs).doc(), activityRecord({
+      userId: user.uid,
+      userName: user.displayName,
+      action: "partner.paid",
+      module: "accounts",
+      recordId: ref.id,
+      description: "Recorded a payment to a partner. It is not counted as an expense.",
+      newValues: { amount: input.amount, partnerName: input.partnerName, accountId: input.accountId },
+    }));
+  });
+  return ref.id;
+}
+
+export async function cancelPartnerPayment(user: SessionUser, id: string) {
+  await live();
+  const ref = partnerPayments().doc(id);
+  await database().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new RecordError("not_found");
+    const current = mapPartnerPayment(snap.id, snap.data()!);
+    if (current.status === "cancelled") return;
+    const accountSnaps = await readRefs(tx, collections.accounts, [current.accountId]);
+    syncAccount(tx, user, "partner", id, `Partner payment ${current.partnerName}`, current.date, current.paymentMethod, null, { accountId: current.accountId, amount: current.amount, active: true, direction: "out" }, null, accountSnaps);
+    tx.update(ref, { status: "cancelled", updatedAt: stamp() });
+    tx.set(database().collection(collections.activityLogs).doc(), activityRecord({
+      userId: user.uid,
+      userName: user.displayName,
+      action: "partner.cancelled",
+      module: "accounts",
+      recordId: id,
+      description: "Cancelled a partner payment and returned the amount to its account.",
+      previousValues: { amount: current.amount, partnerName: current.partnerName },
     }));
   });
 }
